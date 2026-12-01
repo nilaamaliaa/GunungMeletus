@@ -1,4 +1,4 @@
-(function () {
+(async function () {
     'use strict';
 
     const $ = (s, r) => (r || document).querySelector(s),
@@ -7,28 +7,44 @@
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const LV = ['Belum diverifikasi', 'Normal', 'Waspada', 'Siaga', 'Awas'],
         LC = ['#8a8a8a', '#4caf50', '#ffd600', '#FF6A00', '#e53935'];
-    const ST = statusGunungApi,
-        byId = id => volcanoes.find(v => v.id === id),
-        tgl = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Data belum tersedia';
-
-    volcanoes.forEach(v => {
-        v.st = ST.items.find(s => s.id === v.id) || {
-            level: 0,
-            label: 'Belum diverifikasi',
-            radiusBahayaKm: null,
-            sejakTanggal: null,
-            rekomendasi: 'Status belum diverifikasi. Cek MAGMA Indonesia.',
-            sumber: ST.sumberUrl,
-            tanggalUpdate: null,
-            perluVerifikasi: true
+    
+    let volcanoes = []; 
+    let dataBencana = [];
+    let ST = {}; 
+    let contentData = {};
+    let letusanData = [];
+    
+    try {
+        // Mengambil SEMUA data dari PHP secara paralel
+        const [resGunung, resBencana, resStatus, resContent, resTahunan] = await Promise.all([
+            fetch('api/gunung.php').then(res => res.json()),
+            fetch('api/bencana.php').then(res => res.json()),
+            fetch('api/status.php').then(res => res.json()),
+            fetch('api/content.php').then(res => res.json()),
+            fetch('api/letusan_tahunan.php').then(res => res.json())
+        ]);
+        
+        volcanoes = resGunung;
+        dataBencana = resBencana;
+        contentData = resContent;
+        letusanData = resTahunan;
+        
+        ST = {
+            items: resStatus,
+            tanggalData: new Date().toISOString().split('T')[0],
+            catatan: "Data dimuat dari database MySQL.",
+            sumberUrl: "https://magma.esdm.go.id"
         };
-        v.level = v.st.level
-    });
+    } catch (error) {
+        console.error("Gagal terhubung ke database:", error);
+        alert("Database mati atau file PHP tidak ditemukan. Pastikan XAMPP menyala.");
+        return; 
+    }
 
+    const byId = id => volcanoes.find(v => v.id === id);
+    const tgl = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Data belum tersedia';
     const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
     const card = (i, j, t) => `<div class="card">${i ? `<div class="icon">${i}</div>` : ''}<h3>${j}</h3><p>${t}</p></div>`;
-
-    /* ---------- Perf: lite mode, embers canvas, debug ---------- */
 
     const Q = new URLSearchParams(location.search),
         debounce = (f, ms) => {
@@ -176,23 +192,23 @@
 
     (function () {
         console.group('Pengecekan dataset');
-        const C = content,
+        const C = contentData,
             ds = {
                 volcanoes,
                 dataBencana,
-                'content.umum.tipe': C.umum.tipe,
-                'content.umum.penyebab': C.umum.penyebab,
-                'content.umum.bahaya': C.umum.bahaya,
-                'content.levels': C.levels,
-                'content.lapisan.bagian': C.lapisan.bagian,
-                'content.mitigasi': C.mitigasi,
-                'content.evakuasi.kartun': C.evakuasi.kartun,
-                'content.evakuasi.foto': C.evakuasi.foto,
-                'content.peringatan.alur': C.peringatan.alur,
-                'content.peringatan.alat': C.peringatan.alat,
-                'content.peringatan.media': C.peringatan.media,
-                'content.penanggulangan': C.penanggulangan,
-                'content.referensi': C.referensi
+                'contentData.umum.tipe': C.umum.tipe,
+                'contentData.umum.penyebab': C.umum.penyebab,
+                'contentData.umum.bahaya': C.umum.bahaya,
+                'contentData.levels': C.levels,
+                'contentData.lapisan.bagian': C.lapisan.bagian,
+                'contentData.mitigasi': C.mitigasi,
+                'contentData.evakuasi.kartun': C.evakuasi.kartun,
+                'contentData.evakuasi.foto': C.evakuasi.foto,
+                'contentData.peringatan.alur': C.peringatan.alur,
+                'contentData.peringatan.alat': C.peringatan.alat,
+                'contentData.peringatan.media': C.peringatan.media,
+                'contentData.penanggulangan': C.penanggulangan,
+                'contentData.referensi': C.referensi
             };
         Object.keys(ds).forEach(k => {
             const n = ds[k] ? ds[k].length : 0;
@@ -202,9 +218,9 @@
         const cnt = [0, 0, 0, 0, 0];
         volcanoes.forEach(v => cnt[v.level]++);
         console.log('Status: Awas ' + cnt[4] + ', Siaga ' + cnt[3] + ', Waspada ' + cnt[2] + ', Normal ' + cnt[1] + ', belum diverifikasi ' + cnt[0]);
-        if (cnt[0]) console.warn(cnt[0] + ' gunung belum punya status di data/status.js: ' + volcanoes.filter(v => !v.level).map(v => v.nama).join(', '));
+        if (cnt[0]) console.warn(cnt[0] + ' gunung belum punya status: ' + volcanoes.filter(v => !v.level).map(v => v.nama).join(', '));
         ST.items.forEach(i => {
-            if (!ids.has(i.id)) console.warn('status.js: id tidak ada di volcanoes:', i.id)
+            if (!ids.has(i.id)) console.warn('id tidak ada di volcanoes:', i.id)
         });
         if (volcanoes.length !== 74 || ids.size !== 74) console.warn('Jumlah gunung bukan 74 unik!');
         volcanoes.forEach(v => {
@@ -314,16 +330,16 @@
         }, 30)
     });
 
-    /* ---------- 4. Konten dari content.js ---------- */
+    /* ---------- 4. Konten dari content.php ---------- */
 
-    const U = content.umum;
+    const U = contentData.umum;
     $('#umumBody').innerHTML = `<p>${U.pengertian}</p><ul>${U.fakta.map(f => `<li>${f}</li>`).join('')}</ul>
 <div class="card"><h3>${U.mengapa.j}</h3><p>${U.mengapa.t}</p></div><h3>Tipe gunung api</h3><div class="grid">${U.tipe.map(t => card('', t.j, t.t)).join('')}</div>
 <h3>Penyebab gunung meletus</h3><ol class="steps">${U.penyebab.map(p => `<li><b>${p.j}</b>${p.t}</li>`).join('')}</ol>
 <p class="warn"><b>Tanda-tanda sebelum letusan:</b> ${U.tanda}</p><h3>Bahaya yang menyertai letusan</h3><div class="grid">${U.bahaya.map(b => card(b.i, b.j, b.t)).join('')}</div>`;
-    const L = content.lapisan;
-    $('#lapisanBody').innerHTML = `<div class="split"><img src="${L.gambar || L.img}" alt="Struktur internal gunung berapi: awan abu, kawah, aliran lava, saluran, sill, lakolit, kantung magma" loading="lazy"><div>${L.bagian.map(b => `<details><summary>${b.j}</summary><p>${b.t}</p></details>`).join('')}<p class="dim">Sumber: <a href="${L.sumber}">Roboguru</a></p></div></div>`;
-    const M = content.mitigasi;
+    const L = contentData.lapisan;
+    $('#lapisanBody').innerHTML = `<div class="split"><img src="${L.gambar || L.img}" alt="Struktur internal gunung berapi" loading="lazy"><div>${L.bagian.map(b => `<details><summary>${b.j}</summary><p>${b.t}</p></details>`).join('')}<p class="dim">Sumber: <a href="${L.sumber}">Roboguru</a></p></div></div>`;
+    const M = contentData.mitigasi;
     $('#mitigasiBody').innerHTML = `<div class="tabs" role="tablist">${M.map((m, i) => `<button role="tab" id="tb${i}" aria-selected="${i == 0}" aria-controls="mp" data-i="${i}">${m.i} ${m.j}</button>`).join('')}</div><div id="mp" role="tabpanel"></div>`;
     const showM = i => {
         const m = M[i];
@@ -340,7 +356,7 @@
             ver = volcanoes.some(v => v.level && v.st.perluVerifikasi);
         return `<div class="sbanner"><b>Status per ${tgl(ST.tanggalData)}:</b> ${c[4]} Awas, ${c[3]} Siaga, ${c[2]} Waspada, ${c[1]} Normal, ${c[0]} belum diverifikasi (dari ${volcanoes.length} gunung).<div>${sg.length ? 'Siaga/Awas: ' + sg.map(v => `<button class="chip" data-vid="${v.id}" style="border-color:${LC[v.level]}">${esc(v.nama)} (${LV[v.level]}${v.st.radiusBahayaKm ? ', ' + v.st.radiusBahayaKm + ' km' : ''})</button>`).join('') : 'Tidak ada gunung berstatus Siaga atau Awas.'}</div><p class="dim">${ST.catatan} <a href="${ST.sumberUrl}" target="_blank" rel="noopener">magma.esdm.go.id</a>. Data diperbarui ${tgl(ST.tanggalData)}.${ver ? ' Status Waspada ditandai "perlu verifikasi".' : ''}</p></div>`
     }
-    const E = content.evakuasi;
+    const E = contentData.evakuasi;
     let chk = {};
     try {
         chk = JSON.parse(localStorage.getItem('tas') || '{}')
@@ -367,16 +383,16 @@
             } catch (x) {}
         }
     };
-    const P = content.peringatan;
-    $('#peringatanBody').innerHTML = statusBanner() + `<h3>Empat level status gunung api</h3><div class="stepper">${content.levels.map((l, i) => `<div class="lv" style="background:${l.c};color:${i == 3 ? '#fff' : '#000'}"><b>${l.n}</b><i>(${l.w})</i><p>${l.arti}</p><p><b>Tindakan:</b> ${l.aksi}</p></div>`).join('')}</div><ul>${content.levelCatatan.map(t => `<li>${t}</li>`).join('')}</ul>
+    const P = contentData.peringatan;
+    $('#peringatanBody').innerHTML = statusBanner() + `<h3>Empat level status gunung api</h3><div class="stepper">${contentData.levels.map((l, i) => `<div class="lv" style="background:${l.c};color:${i == 3 ? '#fff' : '#000'}"><b>${l.n}</b><i>(${l.w})</i><p>${l.arti}</p><p><b>Tindakan:</b> ${l.aksi}</p></div>`).join('')}</div><ul>${contentData.levelCatatan.map(t => `<li>${t}</li>`).join('')}</ul>
 <h3>Alur kerja sistem peringatan dini</h3><div class="flowc">${P.alur.map((a, i) => `<div class="fstep"><div class="card"><h3>${i + 1}. ${a.j}</h3><p><i>${a.s}</i></p><p>${a.t}</p></div></div>`).join('')}</div>
 <h3>Teknologi dan alat pemantauan</h3><div class="grid">${P.alat.map(a => card(a.i, a.j, a.t)).join('')}</div><p class="dim">${P.alatCatatan}</p>
 <h3>Media penyampaian peringatan</h3><div class="grid">${P.media.map(a => card(a.i, a.j, a.t)).join('')}</div><p>${P.mediaCatatan}</p>
 <div class="card"><h3><i class="bi bi-phone-fill"></i> ${P.aplikasi.n}</h3><p><i>${P.aplikasi.s}</i></p><p>${P.aplikasi.t}</p><ul>${P.aplikasi.fitur.map(f => `<li>${f}</li>`).join('')}</ul><p>${P.aplikasi.upd}</p><p><a class="btn" href="${P.aplikasi.url}">Buka MAGMA Indonesia</a></p><p>Sumber informasi lain:</p><ul>${P.aplikasi.lain.map(f => `<li>${f}</li>`).join('')}</ul></div>`;
-    $('#penanggulanganBody').innerHTML = `<p>Alur upaya penanggulangan dari pemantauan hingga pemulihan:</p><div class="flowc">${content.penanggulangan.map((c, i) => `<div class="fstep">${card(c.i, (i + 1) + '. ' + c.j, c.t)}</div>`).join('')}</div>`;
-    $('#refs').innerHTML = content.referensi.map(r => `<li><a href="${r.u}" target="_blank" rel="noopener">${r.n}</a></li>`).join('');
+    $('#penanggulanganBody').innerHTML = `<p>Alur upaya penanggulangan dari pemantauan hingga pemulihan:</p><div class="flowc">${contentData.penanggulangan.map((c, i) => `<div class="fstep">${card(c.i, (i + 1) + '. ' + c.j, c.t)}</div>`).join('')}</div>`;
+    $('#refs').innerHTML = contentData.referensi.map(r => `<li><a href="${r.u}" target="_blank" rel="noopener">${r.n}</a></li>`).join('');
 
-    /* ---------- 5. Bencana & korban Indonesia (data/bencana.js) ---------- */
+    /* ---------- 5. Bencana & korban Indonesia (api/bencana.php) ---------- */
 
     const nf = n => n.toLocaleString('id-ID'),
         has = (k, f, a) => (k[a] || []).includes(f);
@@ -555,14 +571,23 @@
         updateChart(false)
     }
 
-    /* ---------- 5b. Grafik gunung erupsi per tahun (data/letusan_tahunan.js) ---------- */
+    /* ---------- 5b. Grafik gunung erupsi per tahun (api/letusan_tahunan.php) ---------- */
 
     (function () {
-        const D = letusanTahunan,
-            yc = $('#ychart'),
+        // Mengonversi data dari database ke format yang dibutuhkan grafik
+        const D = {
+            dari: 2000,
+            sampaiLengkap: 2023,
+            sementara: {},
+            sumberUrl: "https://volcano.si.edu",
+            rec: letusanData.map(r => [r.gunung, r.tahun_mulai, r.tahun_selesai])
+        };
+        
+        const yc = $('#ychart'),
             yt = $('#ytip'),
             BH = 250,
             Y = [];
+            
         for (let y = D.dari; y <= D.sampaiLengkap; y++) {
             const n = [...new Set(D.rec.filter(r => r[1] <= y && r[2] >= y).map(r => r[0]))].sort();
             Y.push({ y, n, p: false })
@@ -580,7 +605,7 @@
             [avg.toFixed(1).replace('.', ','), 'Rata-rata per tahun', 'Gunung yang erupsi tiap tahun pada ' + D.dari + '–' + D.sampaiLengkap + '.']
         ].map(a => `<div class="card"><div class="big">${a[0]}</div><h3>${a[1]}</h3><p>${a[2]}</p></div>`).join('');
         $('#ylegend').innerHTML = '<span><i class="sw s1"></i>Data lengkap (GVP)</span><span><i class="sw sp"></i>Sementara: angka minimum, belum lengkap</span>';
-        $('#ynote').innerHTML = 'Sumber: <a href="' + D.sumberUrl + '" target="_blank" rel="noopener">Smithsonian Global Volcanism Program</a>, hanya erupsi berstatus terkonfirmasi. Gunung dihitung bila ada erupsi aktif pada sebagian waktu tahun itu, termasuk erupsi panjang seperti Semeru, Ibu, dan Dukono. Angka 2024–2026 baru memuat gunung yang tampil berstatus erupsi berlanjut di data GVP yang sempat dibaca (tanda ≥), jadi jangan dibandingkan langsung dengan tahun-tahun sebelumnya. Ukuran ini berbeda dari jumlah <i>kejadian</i> erupsi PVMBG yang bisa mencapai ribuan per tahun untuk satu gunung.';
+        $('#ynote').innerHTML = 'Sumber: <a href="' + D.sumberUrl + '" target="_blank" rel="noopener">Smithsonian Global Volcanism Program</a>, hanya erupsi berstatus terkonfirmasi. Gunung dihitung bila ada erupsi aktif pada sebagian waktu tahun itu.';
         yc.innerHTML = '<div class="yin">' + Y.map((a, i) => `<button class="ycol${a===top?' peak':''}" role="listitem" data-i="${i}" aria-label="${a.y}: ${a.p?'minimal ':''}${a.n.length} gunung erupsi"><span class="kbw"><span class="kb"><b class="kv">${a.p?'≥':''}${a.n.length}</b><i class="kf${a.p?' prov':''}" style="height:${Math.max(4,Math.round(a.n.length/mx*BH))}px"></i></span></span><span class="kl"><span>${a.y}</span></span></button>`).join('') + '</div>';
         let cur = -1;
         const bars = $$('.kf', yc);
