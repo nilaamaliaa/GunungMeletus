@@ -298,18 +298,18 @@
 <div class="card"><h3>${U.mengapa.j}</h3><p>${U.mengapa.t}</p></div><h3>Tipe gunung api</h3><div class="grid">${U.tipe.map(t => card('', t.j, t.t)).join('')}</div>
 <h3>Penyebab gunung meletus</h3><ol class="steps">${U.penyebab.map(p => `<li><b>${p.j}</b>${p.t}</li>`).join('')}</ol>
 <p class="warn"><b>Tanda-tanda sebelum letusan:</b> ${U.tanda}</p><h3>Bahaya yang menyertai letusan</h3><div class="grid">${U.bahaya.map(b => card(b.i, b.j, b.t)).join('')}</div>`;
-    const L = contentData.lapisan;
-    $('#lapisanBody').innerHTML = `<div class="split"><img src="${L.gambar || L.img}" alt="Struktur internal gunung berapi" loading="lazy"><div>${L.bagian.map(b => `<details><summary>${b.j}</summary><p>${b.t}</p></details>`).join('')}<p class="dim">Sumber: <a href="${L.sumber}">Roboguru</a></p></div></div>`;
-    const M = contentData.mitigasi;
+    const L = contentData.lapisan || { bagian: [] };
+    $('#lapisanBody').innerHTML = `<div class="split"><img src="${L.gambar || L.img || ''}" alt="Struktur internal gunung berapi" loading="lazy"><div>${L.bagian.map(b => `<details><summary>${b.j}</summary><p>${b.t}</p></details>`).join('')}<p class="dim">Sumber: <a href="${L.sumber || '#'}">Roboguru</a></p></div></div>`;
+    const M = contentData.mitigasi || [];
     $('#mitigasiBody').innerHTML = `<div class="tabs" role="tablist">${M.map((m, i) => `<button role="tab" id="tb${i}" aria-selected="${i == 0}" aria-controls="mp" data-i="${i}">${m.i} ${m.j}</button>`).join('')}</div><div id="mp" role="tabpanel"></div>`;
     const showM = i => {
+        if (!M[i]) return; // Mencegah error jika array kosong
         const m = M[i];
         $$('[role=tab]').forEach((b, j) => b.setAttribute('aria-selected', j == i));
-        $('#mp').innerHTML = `<div class="split"><img src="${m.img}" alt="Ilustrasi ${m.j}" loading="lazy"><ul>${m.item.map(t => `<li>${t}</li>`).join('')}</ul></div>`
+        $('#mp').innerHTML = `<div class="split"><img src="${m.img || ''}" alt="Ilustrasi ${m.j || ''}" loading="lazy"><ul>${(m.item || []).map(t => `<li>${t}</li>`).join('')}</ul></div>`
     };
     $$('[role=tab]').forEach(b => b.onclick = () => showM(+b.dataset.i));
     showM(0);
-
     function statusBanner() {
         const c = [0, 0, 0, 0, 0];
         volcanoes.forEach(v => c[v.level]++);
@@ -707,6 +707,7 @@
     };
 
     function draw() {
+        if (!mp || !mp.clientWidth) return; // <-- TAMBAHKAN BARIS INI
         const w = mp.clientWidth,
             h = mp.clientHeight;
         if (!w || !h) return;
